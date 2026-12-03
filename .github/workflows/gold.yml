@@ -1,0 +1,64 @@
+name: Gold Structure Bot
+
+on:
+  schedule:
+    # ทุก 10 นาที (เวลา UTC) วันจันทร์–ศุกร์ ช่วงตลาดทองเปิด
+    - cron: "3-59/10 * * * 1-5"
+    # คืนวันอาทิตย์ UTC 23:00 = เช้าวันจันทร์ไทย 06:00 ตลาดเริ่มเปิด
+    - cron: "3-59/10 23 * * 0"
+  workflow_dispatch:        # ปุ่ม Run workflow กดรันเองได้
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: gold-bot
+  cancel-in-progress: false
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Restore cache
+        uses: actions/cache/restore@v4
+        with:
+          path: cache
+          key: gold-cache-${{ github.run_id }}
+          restore-keys: gold-cache-
+
+      - name: Analyze gold
+        env:
+          TWELVE_API_KEY: ${{ secrets.TWELVE_API_KEY }}
+          LINE_TOKEN: ${{ secrets.LINE_TOKEN }}
+          LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
+          REPORT_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+        run: python gold_bot.py --source twelvedata --mode both --out site/index.html --cache cache --no-open
+
+      - name: Save cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: cache
+          key: gold-cache-${{ github.run_id }}
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - id: deploy
+        uses: actions/deploy-pages@v4
