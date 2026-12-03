@@ -491,11 +491,16 @@ document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>show(b.datase
 
 # ---------------- LINE แจ้งเตือน (ไม่บังคับ) ----------------
 def line_push(text):
-    tok, uid = os.getenv("LINE_TOKEN"), os.getenv("LINE_USER_ID")
-    if not (tok and uid):
+    """มี LINE_USER_ID = ส่งตรงหาคนนั้น (push) | ไม่มี = ส่งถึงทุกคนที่แอดบอทเป็นเพื่อน (broadcast)"""
+    tok, uid = os.getenv("LINE_TOKEN"), (os.getenv("LINE_USER_ID") or "").strip()
+    if not tok:
         return False
-    body = json.dumps({"to": uid, "messages": [{"type": "text", "text": text[:4900]}]}).encode()
-    req = urllib.request.Request("https://api.line.me/v2/bot/message/push", data=body,
+    msg = {"messages": [{"type": "text", "text": text[:4900]}]}
+    if uid:
+        msg["to"] = uid
+    body = json.dumps(msg).encode()
+    api = "push" if uid else "broadcast"
+    req = urllib.request.Request(f"https://api.line.me/v2/bot/message/{api}", data=body,
                                  headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"})
     try:
         urllib.request.urlopen(req, timeout=15)
